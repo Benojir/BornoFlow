@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+    <name>org.freedesktop.IBus.BornoFlow</name>
+    <description>BornoFlow Smart Bengali Phonetic Input Method</description>
+    <exec>@EXEC_PATH@ --ibus</exec>
+    <version>@VERSION@</version>
+    <author>BornoFlow</author>
+    <license>MIT</license>
+    <homepage>https://github.com/</homepage>
+    <textdomain>bornoflow</textdomain>
+    <engines>
+        <engine>
+            <name>bornoflow</name>
+            <language>bn</language>
+            <license>MIT</license>
+            <author>BornoFlow</author>
+            <layout>us</layout>
+            <longname>BornoFlow (Smart Phonetic)</longname>
+            <description>Offline Bengali phonetic keyboard with English loanwords, dynamic suffixes, and next-word predictions</description>
+            <rank>90</rank>
+            <symbol>অ</symbol>
+        </engine>
+    </engines>
+</component>

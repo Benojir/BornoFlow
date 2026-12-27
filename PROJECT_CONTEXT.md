@@ -122,7 +122,8 @@ BornoFlow/
 - [ ] End-to-end live verification across browsers, Notepad/editors, terminals, and rapid typing stress tests
 
 ### Phase 5 — Linux Platform Integration & Release Hardening (`platform-linux/`)
-- [ ] Implement native IBus engine communicating with `borno-daemon` (Wayland & X11 compatibility)
-- [ ] Verify candidate popup placement, preedit/commit lifecycle, and daemon crash/restart recovery
+- [x] Implement native IBus engine (`ibus_engine.py`, `input_controller.py`, `daemon_client.py`, `bornoflow.xml.in`, `install.sh`, `uninstall.sh`, `README.md`) communicating with `borno-daemon` (Wayland & X11 ready, full Windows numeral/decimal/Next-Word parity)
+- [x] Verify `input_controller.py` + `daemon_client.py` end-to-end against compiled Rust `borno-daemon` (`test_linux_engine.py` 7/7 passed, `py_compile` exit `0`)
+- [ ] Live GNOME/Wayland & X11 verification of candidate popup placement, preedit/commit lifecycle, and daemon crash/restart recovery on Linux
 - [ ] Full cross-platform latency profiling (`< 15 ms` target), memory audit, and offline verification
-- [ ] Packaging, autostart/install scripts, documentation, and release validation
+- [ ] Final Settings UI, packaging, installers, and release validation
