@@ -131,6 +131,19 @@ def _run_gtk_gui(daemon: DaemonClient) -> int:
     win.set_default_size(460, 520)
     win.set_border_width(14)
 
+    for icon_candidate in (
+        Path("/usr/local/share/bornoflow/bornoflow.png"),
+        Path("/usr/share/icons/hicolor/256x256/apps/bornoflow.png"),
+        _MODULE_DIR.parent / "assets" / "icons" / "bornoflow_256.png",
+        _MODULE_DIR.parent / "assets" / "icons" / "bornoflow.png",
+    ):
+        if icon_candidate.exists():
+            try:
+                win.set_icon_from_file(str(icon_candidate))
+            except Exception:
+                pass
+            break
+
     vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     win.add(vbox)
 

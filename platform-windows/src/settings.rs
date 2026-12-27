@@ -1,6 +1,7 @@
 //! Lightweight native Win32 Settings window & HKCU auto-start helper.
 
 use crate::state::WM_CONFIG_CHANGED;
+use crate::theme::{ICON_ID_APP, load_embedded_icon};
 use core_engine::{BornoEngine, LearnedWordEntry, SnippetEntry, ThemeMode, ToggleHotkey, UserConfig};
 use std::cell::RefCell;
 use std::sync::OnceLock;
@@ -16,11 +17,13 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowTextLengthW, GetWindowTextW, HMENU,
-    IDC_ARROW, LoadCursorW, MB_ICONINFORMATION, MB_OK, MessageBoxW, PostMessageW, RegisterClassW,
-    SW_SHOW, SendMessageW, SetForegroundWindow, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_COMMAND, WM_DESTROY, WM_SETFONT, WNDCLASSW, WS_BORDER, WS_CAPTION, WS_CHILD,
-    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GetSystemMetrics,
+    GetWindowTextLengthW, GetWindowTextW, HICON, HMENU, ICON_BIG, ICON_SMALL, IDC_ARROW,
+    LoadCursorW, MB_ICONINFORMATION, MB_OK, MessageBoxW, PostMessageW, RegisterClassW,
+    SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SW_SHOW, SendMessageW, SetForegroundWindow,
+    SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_DESTROY,
+    WM_SETFONT, WM_SETICON, WNDCLASSW, WS_BORDER, WS_CAPTION, WS_CHILD, WS_MINIMIZEBOX,
+    WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
@@ -75,6 +78,8 @@ struct SettingsContext {
     engine: BornoEngine,
     font_ui: HFONT,
     font_bold: HFONT,
+    icon_big: Option<HICON>,
+    icon_small: Option<HICON>,
     chk_numerals: HWND,
     chk_next_word: HWND,
     chk_auto_learn: HWND,
@@ -482,6 +487,25 @@ pub fn open_settings_window(notify_hwnd: HWND, engine: BornoEngine) {
         (chk_numerals, chk_next_word, chk_auto_learn, chk_emoji, chk_autostart, cmb_theme, cmb_font_size, cmb_hotkey, lst_snippets, edt_snip_trigger, edt_snip_expansion, lst_learned)
     };
 
+    let icon_big = unsafe {
+        let cx = GetSystemMetrics(SM_CXICON).max(32);
+        let cy = GetSystemMetrics(SM_CYICON).max(32);
+        let ic = load_embedded_icon(ICON_ID_APP, cx, cy);
+        if let Some(h) = ic {
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(h.0 as isize)));
+        }
+        ic
+    };
+    let icon_small = unsafe {
+        let cx = GetSystemMetrics(SM_CXSMICON).max(16);
+        let cy = GetSystemMetrics(SM_CYSMICON).max(16);
+        let ic = load_embedded_icon(ICON_ID_APP, cx, cy);
+        if let Some(h) = ic {
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(h.0 as isize)));
+        }
+        ic
+    };
+
     let cfg = engine.get_config().unwrap_or_default();
     let mut ctx = SettingsContext {
         hwnd,
@@ -489,6 +513,8 @@ pub fn open_settings_window(notify_hwnd: HWND, engine: BornoEngine) {
         engine,
         font_ui,
         font_bold,
+        icon_big,
+        icon_small,
         chk_numerals,
         chk_next_word,
         chk_auto_learn,
@@ -592,6 +618,16 @@ extern "system" fn settings_wnd_proc(
                         }
                         if !ctx.font_bold.0.is_null() {
                             let _ = DeleteObject(ctx.font_bold.into());
+                        }
+                        if let Some(ic) = ctx.icon_big
+                            && !ic.is_invalid()
+                        {
+                            let _ = DestroyIcon(ic);
+                        }
+                        if let Some(ic) = ctx.icon_small
+                            && !ic.is_invalid()
+                        {
+                            let _ = DestroyIcon(ic);
                         }
                     }
                 });

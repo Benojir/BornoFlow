@@ -9,7 +9,7 @@ use crate::state::{
     AppEvent, FLAGS, PopupMode, TypingState, WM_APP_EVENT, WM_CONFIG_CHANGED, WM_TRAY_ICON,
     format_digit, post_event, resolve_period_output,
 };
-use crate::theme::{Palette, create_tray_icon};
+use crate::theme::{ICON_ID_TRAY_BN, ICON_ID_TRAY_EN, Palette, create_tray_icon, load_embedded_icon};
 use core_engine::{BornoEngine, CandidateSource, ThemeMode};
 use std::cell::RefCell;
 use std::sync::OnceLock;
@@ -37,8 +37,9 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
     DestroyWindow, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetClientRect, GetCursorPos,
-    GetMessageW, HICON, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE,
-    MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PostQuitMessage, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE,
+    GetMessageW, GetSystemMetrics, HICON, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW,
+    MA_NOACTIVATE, MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PostQuitMessage,
+    RegisterClassW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_SHOWNOACTIVATE,
     SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
     TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
     WINEVENT_OUTOFCONTEXT, WM_COMMAND, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDOWN, WM_LBUTTONUP,
@@ -1311,8 +1312,12 @@ pub fn run(engine: BornoEngine) -> windows::core::Result<()> {
     let _ = EVENT_TX.set(tx.clone());
     FLAGS.ui_hwnd.store(msg_hwnd.0 as isize, Ordering::Relaxed);
 
-    let icon_bn = create_tray_icon(true);
-    let icon_en = create_tray_icon(false);
+    let sm_cx = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
+    let sm_cy = unsafe { GetSystemMetrics(SM_CYSMICON) }.max(16);
+    let icon_bn =
+        load_embedded_icon(ICON_ID_TRAY_BN, sm_cx, sm_cy).unwrap_or_else(|| create_tray_icon(true));
+    let icon_en =
+        load_embedded_icon(ICON_ID_TRAY_EN, sm_cx, sm_cy).unwrap_or_else(|| create_tray_icon(false));
     let caret = CaretResolver::new();
     let cfg = engine.get_config().unwrap_or_default();
     let palette = Palette::for_mode(cfg.theme);

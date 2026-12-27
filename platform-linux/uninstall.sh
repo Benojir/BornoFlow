@@ -6,8 +6,13 @@ LIBEXEC_PATH="/usr/local/libexec/ibus-engine-bornoflow"
 XML_PATH="/usr/share/ibus/component/bornoflow.xml"
 
 echo "=== Uninstalling BornoFlow Linux IBus Engine ==="
-sudo rm -f "${XML_PATH}" "${LIBEXEC_PATH}" "/usr/local/libexec/bornoflow-settings"
+sudo rm -f "${XML_PATH}" "${LIBEXEC_PATH}" "/usr/local/libexec/bornoflow-settings" \
+    "/usr/share/icons/hicolor/256x256/apps/bornoflow.png" \
+    "/usr/share/icons/hicolor/64x64/apps/bornoflow.png"
 sudo rm -rf "${INSTALL_DIR}"
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
+fi
 
 if command -v ibus >/dev/null 2>&1; then
     echo "[ibus] Restarting IBus..."

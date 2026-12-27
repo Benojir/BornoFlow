@@ -1,7 +1,11 @@
 [package]
 name = "core-engine"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
+authors = ["Benojir <https://github.com/Benojir>"]
+license = "MIT"
+repository = "https://github.com/Benojir/BornoFlow"
+homepage = "https://github.com/Benojir/BornoFlow"
 description = "BornoFlow OS-independent Bengali phonetic keyboard core engine"
 default-run = "cli-test"
 

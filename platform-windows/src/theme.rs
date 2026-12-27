@@ -7,11 +7,40 @@ use windows::Win32::Graphics::Gdi::{
     FW_NORMAL, GetDC, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
-use windows::core::w;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateIconIndirect, HICON, ICONINFO, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+};
+use windows::core::{PCWSTR, w};
+
+/// Embedded PE resource IDs compiled via `build.rs`.
+pub const ICON_ID_APP: u16 = 1;
+pub const ICON_ID_TRAY_BN: u16 = 2;
+pub const ICON_ID_TRAY_EN: u16 = 3;
+
+/// Load an icon resource embedded in the executable by integer resource ID.
+pub fn load_embedded_icon(res_id: u16, cx: i32, cy: i32) -> Option<HICON> {
+    unsafe {
+        let hinst = GetModuleHandleW(None).ok()?;
+        let handle = LoadImageW(
+            Some(hinst.into()),
+            PCWSTR(res_id as usize as *const u16),
+            IMAGE_ICON,
+            cx,
+            cy,
+            LR_DEFAULTCOLOR,
+        )
+        .ok()?;
+        if handle.0.is_null() {
+            None
+        } else {
+            Some(HICON(handle.0))
+        }
+    }
+}
 
 /// Helper to pack an RGB color into Win32 `COLORREF` (`0x00BBGGRR`).
 #[inline]

@@ -4,20 +4,21 @@
     <description>BornoFlow Smart Bengali Phonetic Input Method</description>
     <exec>@EXEC_PATH@ --ibus</exec>
     <version>@VERSION@</version>
-    <author>BornoFlow</author>
+    <author>Benojir</author>
     <license>MIT</license>
-    <homepage>https://github.com/</homepage>
+    <homepage>https://github.com/Benojir/BornoFlow</homepage>
     <textdomain>bornoflow</textdomain>
     <engines>
         <engine>
             <name>bornoflow</name>
             <language>bn</language>
             <license>MIT</license>
-            <author>BornoFlow</author>
+            <author>Benojir</author>
             <layout>us</layout>
             <longname>BornoFlow (Smart Phonetic)</longname>
-            <description>Offline Bengali phonetic keyboard with English loanwords, dynamic suffixes, and next-word predictions</description>
+            <description>BornoFlow - Smart offline Bengali phonetic keyboard by Benojir with English loanwords, dynamic suffixes, emojis, snippets, and next-word predictions</description>
             <rank>90</rank>
+            <icon>@ICON_PATH@</icon>
             <symbol>অ</symbol>
             <setup>@SETUP_PATH@</setup>
         </engine>

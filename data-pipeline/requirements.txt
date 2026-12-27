@@ -2,3 +2,4 @@
 # No heavy ML/PyTorch packages in Phase 2 (added later when training/exporting ONNX).
 requests>=2.32.0
 tqdm>=4.66.0
+pillow>=10.0.0

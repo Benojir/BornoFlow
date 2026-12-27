@@ -127,4 +127,4 @@ BornoFlow/
 - [ ] Live GNOME/Wayland & X11 verification of candidate popup placement, preedit/commit lifecycle, and daemon crash/restart recovery on Linux
 - [ ] Full cross-platform latency profiling (`< 15 ms` target), memory audit, and offline verification
 - [x] Implement native Windows Settings UI (`settings.rs`), persistent `config.json`, HKCU auto-start, custom snippets manager, learned-words manager, and offline English/Banglish emoji suggestions (`emoji.rs`)
-- [ ] Final `.exe` / `.deb` installer packaging and release validation
+- [x] Final `.exe` / `.deb` installer packaging and release validation (`dist/BornoFlow-Setup-1.0.0.exe` `25.65 MB`, `dist/BornoFlow-1.0.0-windows-portable.zip` `34.79 MB`, `packaging/linux/build_deb.sh` ready for Ubuntu/Debian/Zorin OS, MIT `LICENSE`, GitHub `README.md`)
