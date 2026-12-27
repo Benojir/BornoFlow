@@ -100,26 +100,26 @@ BornoFlow/
 - [x] Verify local Python environment (`python 3.14.6`, `pip 26.2`, `venv` tested with bundled `pip 26.1.2`)
 
 ### Phase 2 — Data Pipeline & Compiled Linguistic Assets
-- [ ] Set up reproducible Python environment and dataset acquisition/cleaning scripts in `data-pipeline/`
-- [ ] Compile scalable Bengali dictionary, English-to-Bangla loanwords, and Banglish shortcuts into `assets/dict/`
-- [ ] Build base bigram SQLite database for context-aware next-word prediction
+- [x] Set up reproducible Python environment and dataset acquisition/cleaning scripts in `data-pipeline/` (`data-pipeline/.venv`, `requirements.txt`, `fetch_sources.py` fetching Google Dakshina `bn` + CMUdict with Aksharantar fallback)
+- [x] Compile scalable Bengali dictionary, English-to-Bangla loanwords, and Banglish shortcuts into `assets/dict/` (`assets/dict/borno_base.db` v2: `368,980` unique Roman keys, `404,264` lexicon rows via Dakshina + top 60k Wikipedia reverse Banglish index `bangla_to_banglish.py` + CMUdict `arpabet_to_bangla.py` + `616` curated overrides)
+- [x] Build base bigram SQLite database for context-aware next-word prediction (`951,285` bigrams from `921,793` Dakshina Wikipedia lines, `freq >= 2`, `123.23 MB` total DB)
 - [ ] Train/acquire, export, validate, and INT8-quantize ONNX transliteration model into `assets/models/`
-- [ ] Verify asset accuracy, sizes, and inference speed benchmarks
+- [x] Verify linguistic database accuracy, sizes, and query latency (`verify_db.py` passed; exact lookups `0.18–0.33 ms`, prefix probes `0.26–0.43 ms`, bigrams `0.21–0.32 ms`)
 
 ### Phase 3 — Core Engine (`core-engine/`)
-- [ ] Implement Layer 1: in-memory Prefix/FST dictionary loader & ranked lookup (`< 1 ms`)
-- [ ] Implement Layer 2: deterministic Avro-style phonetic rule engine + golden test suite
-- [ ] Implement Layer 3: `ort` INT8 ONNX neural transliteration + LRU cache + non-blocking worker with staleness cancellation (`< 15 ms`)
-- [ ] Implement Layer 4: local SQLite frequency learning & bigram next-word prediction
-- [ ] Combine layers into unified candidate ranker (Rust library API)
-- [ ] Build `borno-daemon` JSON-RPC/stdio IPC server with protocol tests and p50/p95/p99 latency benchmarks
+- [x] Implement Layer 1: SQLite (`borno_base.db`, read-only mmap) + LRU cache + exact/prefix/batched fuzzy typo lookup (`< 1 ms` typical, `< 3 ms` worst-case fuzzy)
+- [x] Implement Layer 2: deterministic Avro-style phonetic rule engine (`src/phonetic.rs`) + unit tests
+- [ ] Implement Layer 3: `ort` INT8 ONNX neural transliteration + non-blocking worker with staleness cancellation (`< 15 ms`) _(pluggable `TransliterationBackend` trait ready)_
+- [x] Implement Layer 4: local SQLite (`borno_user.db`, WAL) frequency learning & bigram next-word prediction
+- [x] Combine layers into unified candidate ranker (`src/ranking.rs`, `src/engine.rs` Rust library API)
+- [x] Build `borno-daemon` NDJSON/stdio IPC server + `cli-test` interactive playground + dynamic Bengali suffix morphology (`src/morphology.rs`) + integration tests (`cargo test` 20/20 passed, release cold `suggest` `0.83–2.58 ms`, LRU `0.009 ms`)
 
 ### Phase 4 — Windows Platform Integration (`platform-windows/`)
-- [ ] Build native Windows system tray app (toggle, status, pause/bypass, clean exit)
-- [ ] Implement fail-safe `WH_KEYBOARD_LL` hook (RAII cleanup, modifier safety, emergency bypass hotkey, timeout safety)
-- [ ] Implement reliable Unicode injection via `SendInput` (commit, backspace/replace, edge-case apps)
-- [ ] Build non-focus-stealing (`WS_EX_NOACTIVATE`) floating candidate popup with accurate caret tracking
-- [ ] End-to-end verification across browsers, Notepad/editors, terminals, and rapid typing stress tests
+- [x] Build native Windows system tray app (toggle, tooltip, reload engine, exit, 800ms mode badge, Dark/Light theme, DPI v2)
+- [x] Implement fail-safe `WH_KEYBOARD_LL` + `WH_MOUSE_LL` hook thread (RAII cleanup, modifier safety, `LLKHF_INJECTED` bypass, `Ctrl+Alt+Shift+Esc` emergency exit, `F12` / `Ctrl+Space` toggle)
+- [x] Implement reliable Unicode injection via `SendInput` (`KEYEVENTF_UNICODE`)
+- [x] Build non-focus-stealing (`WS_EX_NOACTIVATE`) floating candidate popup (`Nirmala UI`, DWM rounded corners, click-to-commit) with multi-strategy caret tracking (`IUIAutomation` + `GetGUIThreadInfo` + monitor work-area fallback)
+- [ ] End-to-end live verification across browsers, Notepad/editors, terminals, and rapid typing stress tests
 
 ### Phase 5 — Linux Platform Integration & Release Hardening (`platform-linux/`)
 - [ ] Implement native IBus engine communicating with `borno-daemon` (Wayland & X11 compatibility)

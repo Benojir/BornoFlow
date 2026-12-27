@@ -43,11 +43,11 @@ assets/dict/*
 !assets/dict/.gitkeep
 
 # Build artifacts & native binaries
-build/
-dist/
-out/
-bin/
-obj/
+/build/
+/dist/
+/out/
+/bin/
+/obj/
 *.exe
 *.dll
 *.lib
@@ -71,12 +71,15 @@ obj/
 
 # Raw/downloaded datasets
 data-pipeline/raw/
+data-pipeline/raw_data/
 data-pipeline/cache/
 data-pipeline/downloads/
 *.tsv.gz
 *.csv.gz
 *.zip
+*.tar
 *.tar.gz
+*.bz2
 *.parquet
 
 # Editors & OS metadata
