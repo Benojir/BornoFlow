@@ -96,10 +96,8 @@ BornoFlow/
 - [x] Create monorepo folder structure (`core-engine`, `data-pipeline`, `platform-windows`, `platform-linux`, `assets`, `assets/models`, `assets/dict`)
 - [x] Add clean `.gitignore` (Rust `target/`, Python `.venv/`, large models, compiled dicts/DBs, build artifacts)
 - [x] Author `PROJECT_CONTEXT.md` and `AGENTS.md`
-- [ ] Initialize minimal Rust crate in `core-engine/` and verify `cargo run` with Windows C++ linker _(crate created; `rustc`/`cargo` `1.101.0` found at `C:\Users\Nebula\.cargo\bin`, blocked on missing MSVC `link.exe` — see Step 1 note below)_
+- [x] Initialize minimal Rust crate in `core-engine/` and verify `cargo run` with Windows C++ linker (`rustc`/`cargo` `1.101.0`, VS Community 2026 `18.13.12514.329` MSVC linker verified)
 - [x] Verify local Python environment (`python 3.14.6`, `pip 26.2`, `venv` tested with bundled `pip 26.1.2`)
-
-> **Phase 1 Environment Note:** Visual Studio Community 2026 (`18.10.3`) and Windows SDK `10.0.22621.0` are installed, but `VC\Tools\MSVC` / `link.exe` (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) is missing. Install **Desktop development with C++** via Visual Studio Installer, then re-run `cargo run` in `core-engine/` to finish Phase 1.
 
 ### Phase 2 — Data Pipeline & Compiled Linguistic Assets
 - [ ] Set up reproducible Python environment and dataset acquisition/cleaning scripts in `data-pipeline/`
