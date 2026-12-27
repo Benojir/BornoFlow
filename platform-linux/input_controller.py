@@ -37,6 +37,7 @@ KEY_KP_9 = 0xFFB9
 KEY_SPACE = 0x0020
 KEY_PERIOD = 0x002E
 KEY_APOSTROPHE = 0x0027
+KEY_COLON = 0x003A  # :
 KEY_ASCIICIRCUM = 0x005E  # ^
 
 BENGALI_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
@@ -76,6 +77,10 @@ class DaemonLike(Protocol):
         self, roman: str, bangla: str, prev_word: str | None = None
     ) -> bool: ...
 
+    def get_config(self) -> dict[str, Any] | None: ...
+
+    def save_config(self, config: dict[str, Any]) -> dict[str, Any] | None: ...
+
 
 @dataclass
 class ControllerState:
@@ -87,6 +92,8 @@ class ControllerState:
     pred_navigated: bool = False
     last_was_digit: bool = False
     bangla_numerals: bool = True
+    next_word_prediction: bool = True
+    emoji_suggestions: bool = True
 
     def __post_init__(self) -> None:
         if self.candidates is None:
@@ -127,9 +134,21 @@ class BornoInputController:
 
     # --- Properties & Lifecycle ---
 
+    def sync_config(self) -> None:
+        cfg = self.daemon.get_config()
+        if isinstance(cfg, dict):
+            self.state.bangla_numerals = bool(cfg.get("bangla_numerals", True))
+            self.state.next_word_prediction = bool(cfg.get("next_word_prediction", True))
+            self.state.emoji_suggestions = bool(cfg.get("emoji_suggestions", True))
+            self.adapter.update_numerals_prop(self.state.bangla_numerals)
+
     def set_bangla_numerals(self, enabled: bool) -> None:
         self.state.bangla_numerals = bool(enabled)
         self.adapter.update_numerals_prop(self.state.bangla_numerals)
+        cfg = self.daemon.get_config()
+        if isinstance(cfg, dict):
+            cfg["bangla_numerals"] = self.state.bangla_numerals
+            self.daemon.save_config(cfg)
 
     def toggle_bangla_numerals(self) -> None:
         self.set_bangla_numerals(not self.state.bangla_numerals)
@@ -170,6 +189,13 @@ class BornoInputController:
 
         has_buf = self.state.mode == "composing" and bool(self.state.buffer)
         has_pred = self.state.mode == "next" and bool(self.state.candidates)
+
+        # Colon `:` starts `:keyword` emoji search when buffer is empty & emoji suggestions ON.
+        if keyval == KEY_COLON and not has_buf and self.state.emoji_suggestions:
+            self.state.last_was_digit = False
+            self.state.buffer = ":"
+            self._refresh_suggestions()
+            return True
 
         # Composing alphabet keys (`a-z`, `A-Z`), apostrophe `'`, and caret `^`.
         if _is_ascii_letter(keyval) or keyval in (KEY_APOSTROPHE, KEY_ASCIICIRCUM):
@@ -362,6 +388,9 @@ class BornoInputController:
         self.adapter.update_lookup(cands, 0, bool(cands), is_next_word=False)
 
     def _show_next_predictions(self, prev_bangla: str) -> None:
+        if not self.state.next_word_prediction:
+            self._clear_popup(clear_prev=False)
+            return
         preds = self.daemon.predict_next(prev_bangla, limit=self.limit)
         if not preds:
             self._clear_popup(clear_prev=False)

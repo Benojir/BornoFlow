@@ -126,4 +126,5 @@ BornoFlow/
 - [x] Verify `input_controller.py` + `daemon_client.py` end-to-end against compiled Rust `borno-daemon` (`test_linux_engine.py` 7/7 passed, `py_compile` exit `0`)
 - [ ] Live GNOME/Wayland & X11 verification of candidate popup placement, preedit/commit lifecycle, and daemon crash/restart recovery on Linux
 - [ ] Full cross-platform latency profiling (`< 15 ms` target), memory audit, and offline verification
-- [ ] Final Settings UI, packaging, installers, and release validation
+- [x] Implement native Windows Settings UI (`settings.rs`), persistent `config.json`, HKCU auto-start, custom snippets manager, learned-words manager, and offline English/Banglish emoji suggestions (`emoji.rs`)
+- [ ] Final `.exe` / `.deb` installer packaging and release validation

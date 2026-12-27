@@ -65,6 +65,7 @@ class BornoIBusEngine(IBus.Engine):
             bangla_numerals=True,
             limit=5,
         )
+        self.controller.sync_config()
 
     # --- EngineAdapter callbacks ---
 

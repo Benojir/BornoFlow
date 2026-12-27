@@ -1,4 +1,4 @@
-use crate::{EngineError, normalize_bangla};
+use crate::{EngineError, LearnedWordEntry, SnippetEntry, normalize_bangla};
 use rusqlite::{Connection, OpenFlags, params};
 use std::collections::HashSet;
 use std::path::Path;
@@ -243,7 +243,12 @@ impl UserDb {
                  PRIMARY KEY (prev_word, next_word)
              );
              CREATE INDEX IF NOT EXISTS idx_user_bigrams_prev_count
-                 ON user_bigrams (prev_word, count DESC);",
+                 ON user_bigrams (prev_word, count DESC);
+             CREATE TABLE IF NOT EXISTS user_snippets (
+                 trigger TEXT PRIMARY KEY,
+                 expansion TEXT NOT NULL,
+                 created_at INTEGER NOT NULL
+             );",
         )?;
         Ok(Self { conn })
     }
@@ -410,6 +415,106 @@ impl UserDb {
             .conn
             .query_row("SELECT COUNT(*) FROM user_bigrams", [], |r| r.get(0))?;
         Ok((lex.max(0) as u64, bg.max(0) as u64))
+    }
+
+    // --- Custom Text Expansion Snippets ---
+
+    pub fn get_snippet(&self, trigger: &str) -> Result<Option<SnippetEntry>, EngineError> {
+        let key = trigger.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return Ok(None);
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT trigger, expansion, created_at FROM user_snippets WHERE trigger = ?1 LIMIT 1",
+        )?;
+        match stmt.query_row(params![key], |r| {
+            Ok(SnippetEntry {
+                trigger: r.get(0)?,
+                expansion: r.get(1)?,
+                created_at: r.get(2)?,
+            })
+        }) {
+            Ok(entry) => Ok(Some(entry)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn list_snippets(&self) -> Result<Vec<SnippetEntry>, EngineError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT trigger, expansion, created_at FROM user_snippets ORDER BY trigger ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(SnippetEntry {
+                trigger: r.get(0)?,
+                expansion: r.get(1)?,
+                created_at: r.get(2)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn upsert_snippet(&mut self, trigger: &str, expansion: &str) -> Result<(), EngineError> {
+        let key = trigger.trim().to_ascii_lowercase();
+        let val = expansion.trim();
+        if key.is_empty() || val.is_empty() {
+            return Ok(());
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        self.conn.execute(
+            "INSERT INTO user_snippets (trigger, expansion, created_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(trigger) DO UPDATE SET
+                 expansion = excluded.expansion,
+                 created_at = excluded.created_at",
+            params![key, val, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_snippet(&mut self, trigger: &str) -> Result<bool, EngineError> {
+        let key = trigger.trim().to_ascii_lowercase();
+        let changed = self
+            .conn
+            .execute("DELETE FROM user_snippets WHERE trigger = ?1", params![key])?;
+        Ok(changed > 0)
+    }
+
+    // --- Learned Words Management ---
+
+    pub fn list_learned_words(&self, limit: usize) -> Result<Vec<LearnedWordEntry>, EngineError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT roman, bangla, count, last_used
+             FROM user_lexicon
+             ORDER BY count DESC, last_used DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit.max(1) as i64], |r| {
+            Ok(LearnedWordEntry {
+                roman: r.get(0)?,
+                bangla: r.get(1)?,
+                count: r.get(2)?,
+                last_used: r.get(3)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn delete_learned_word(
+        &mut self,
+        roman: &str,
+        bangla: &str,
+    ) -> Result<bool, EngineError> {
+        let r = roman.trim().to_ascii_lowercase();
+        let b = normalize_bangla(bangla);
+        let changed = self.conn.execute(
+            "DELETE FROM user_lexicon WHERE roman = ?1 AND bangla = ?2",
+            params![r, b],
+        )?;
+        Ok(changed > 0)
     }
 }
 

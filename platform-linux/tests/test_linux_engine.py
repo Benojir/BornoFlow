@@ -223,6 +223,48 @@ class TestLinuxEngineEndToEnd(unittest.TestCase):
         self.assertFalse(self.adapter.numerals_enabled)
         self.assertFalse(self._send_key(ord("5")))
         self.assertEqual(self.adapter.output_text, "5")
+        # Restore default ON state for following tests.
+        self.ctrl.set_bangla_numerals(True)
+
+    def test_08_emoji_colon_snippet_and_config_sync(self) -> None:
+        # 1. `:smile` and `:hasi` return emojis at #1.
+        self._type_text(":smile ")
+        self.assertEqual(self.adapter.output_text, "😊 ")
+        self.adapter.clear_output()
+        self.ctrl.reset()
+
+        self._type_text(":hasi ")
+        self.assertEqual(self.adapter.output_text, "😊 ")
+        self.adapter.clear_output()
+        self.ctrl.reset()
+
+        # 2. Normal `hasi` keeps Bengali `হাসি` at #1 (emoji must NOT steal #1).
+        self._type_text("hasi")
+        self.assertEqual(self.adapter.lookup_candidates[0]["text"], "হাসি")
+        self.ctrl.reset()
+
+        # 3. Custom snippet expansion via daemon IPC ranks #1.
+        self.assertTrue(self._daemon.upsert_snippet("myaddr", "তেঘরী, রঘুনাথগঞ্জ"))
+        self.adapter.clear_output()
+        self._type_text("myaddr ")
+        self.assertEqual(self.adapter.output_text, "তেঘরী, রঘুনাথগঞ্জ ")
+        self.assertTrue(self._daemon.delete_snippet("myaddr"))
+
+        # 4. Config sync disables/re-enables next-word predictions live.
+        cfg = self._daemon.get_config()
+        self.assertIsNotNone(cfg)
+        assert cfg is not None
+        cfg["next_word_prediction"] = False
+        self._daemon.save_config(cfg)
+        self.ctrl.sync_config()
+        self.adapter.clear_output()
+        self._type_text("ami ")
+        self.assertEqual(self.adapter.output_text, "আমি ")
+        self.assertFalse(self.adapter.lookup_visible)
+
+        cfg["next_word_prediction"] = True
+        self._daemon.save_config(cfg)
+        self.ctrl.sync_config()
 
 
 if __name__ == "__main__":

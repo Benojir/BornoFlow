@@ -1,12 +1,16 @@
 //! Versioned NDJSON IPC protocol shared by `borno-daemon` and platform IME clients.
 
-use crate::{Candidate, EngineStats, SuggestResponse};
+use crate::{Candidate, EngineStats, LearnedWordEntry, SnippetEntry, SuggestResponse, UserConfig};
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
 fn default_limit() -> usize {
     5
+}
+
+fn default_learned_limit() -> usize {
+    100
 }
 
 /// Incoming JSON-lines request accepted by `borno-daemon`.
@@ -32,6 +36,26 @@ pub enum DaemonRequest {
         bangla: String,
         #[serde(default)]
         prev: Option<String>,
+    },
+    GetConfig,
+    SaveConfig {
+        config: UserConfig,
+    },
+    ListSnippets,
+    UpsertSnippet {
+        trigger: String,
+        expansion: String,
+    },
+    DeleteSnippet {
+        trigger: String,
+    },
+    ListLearnedWords {
+        #[serde(default = "default_learned_limit")]
+        limit: usize,
+    },
+    DeleteLearnedWord {
+        roman: String,
+        bangla: String,
     },
 }
 
@@ -66,6 +90,36 @@ pub enum DaemonResponse {
     Commit {
         ok: bool,
         protocol_version: u32,
+        latency_ms: f64,
+    },
+    Config {
+        ok: bool,
+        protocol_version: u32,
+        config: UserConfig,
+        latency_ms: f64,
+    },
+    Snippets {
+        ok: bool,
+        protocol_version: u32,
+        snippets: Vec<SnippetEntry>,
+        latency_ms: f64,
+    },
+    SnippetAck {
+        ok: bool,
+        protocol_version: u32,
+        removed: Option<bool>,
+        latency_ms: f64,
+    },
+    LearnedWords {
+        ok: bool,
+        protocol_version: u32,
+        words: Vec<LearnedWordEntry>,
+        latency_ms: f64,
+    },
+    LearnedWordAck {
+        ok: bool,
+        protocol_version: u32,
+        removed: bool,
         latency_ms: f64,
     },
     Error {

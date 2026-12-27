@@ -80,6 +80,14 @@ impl Palette {
             Self::dark()
         }
     }
+
+    pub fn for_mode(mode: core_engine::ThemeMode) -> Self {
+        match mode {
+            core_engine::ThemeMode::Auto => Self::for_system(),
+            core_engine::ThemeMode::Dark => Self::dark(),
+            core_engine::ThemeMode::Light => Self::light(),
+        }
+    }
 }
 
 /// Detect Windows Light vs Dark app theme via `AppsUseLightTheme` registry value.

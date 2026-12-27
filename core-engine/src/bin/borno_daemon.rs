@@ -70,6 +70,90 @@ fn handle_request(engine: &BornoEngine, line: &str) -> DaemonResponse {
                 Err(e) => DaemonResponse::error(e.to_string()),
             }
         }
+        DaemonRequest::GetConfig => {
+            let t0 = Instant::now();
+            match engine.get_config() {
+                Ok(config) => DaemonResponse::Config {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    config,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::SaveConfig { config } => {
+            let t0 = Instant::now();
+            match engine.save_config(config) {
+                Ok(saved) => DaemonResponse::Config {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    config: saved,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::ListSnippets => {
+            let t0 = Instant::now();
+            match engine.list_snippets() {
+                Ok(snippets) => DaemonResponse::Snippets {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    snippets,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::UpsertSnippet { trigger, expansion } => {
+            let t0 = Instant::now();
+            match engine.upsert_snippet(&trigger, &expansion) {
+                Ok(()) => DaemonResponse::SnippetAck {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    removed: None,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::DeleteSnippet { trigger } => {
+            let t0 = Instant::now();
+            match engine.delete_snippet(&trigger) {
+                Ok(removed) => DaemonResponse::SnippetAck {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    removed: Some(removed),
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::ListLearnedWords { limit } => {
+            let t0 = Instant::now();
+            match engine.list_learned_words(limit.clamp(1, 1000)) {
+                Ok(words) => DaemonResponse::LearnedWords {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    words,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
+        DaemonRequest::DeleteLearnedWord { roman, bangla } => {
+            let t0 = Instant::now();
+            match engine.delete_learned_word(&roman, &bangla) {
+                Ok(removed) => DaemonResponse::LearnedWordAck {
+                    ok: true,
+                    protocol_version: PROTOCOL_VERSION,
+                    removed,
+                    latency_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                },
+                Err(e) => DaemonResponse::error(e.to_string()),
+            }
+        }
     }
 }
 

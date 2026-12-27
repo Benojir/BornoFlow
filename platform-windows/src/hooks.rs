@@ -166,14 +166,31 @@ extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM)
             return LRESULT(1);
         }
 
-        // Primary global mode toggle: F12 (no modifiers)
-        if vk == VK_F12.0 && !ctrl && !alt && !win && !shift {
+        // Primary global mode toggle: F12 (respects ToggleHotkey setting)
+        let hotkey_mode = FLAGS.toggle_hotkey();
+        if matches!(
+            hotkey_mode,
+            core_engine::ToggleHotkey::Both | core_engine::ToggleHotkey::F12
+        ) && vk == VK_F12.0
+            && !ctrl
+            && !alt
+            && !win
+            && !shift
+        {
             post_event(tx, AppEvent::ToggleMode);
             return LRESULT(1);
         }
 
-        // Secondary global mode toggle: Ctrl+Space
-        if vk == VK_SPACE.0 && ctrl && !alt && !win && !shift {
+        // Secondary global mode toggle: Ctrl+Space (respects ToggleHotkey setting)
+        if matches!(
+            hotkey_mode,
+            core_engine::ToggleHotkey::Both | core_engine::ToggleHotkey::CtrlSpace
+        ) && vk == VK_SPACE.0
+            && ctrl
+            && !alt
+            && !win
+            && !shift
+        {
             post_event(tx, AppEvent::ToggleMode);
             return LRESULT(1);
         }
@@ -416,6 +433,16 @@ extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM)
                     AppEvent::NextCandidate
                 },
             );
+            return LRESULT(1);
+        }
+
+        // Colon `:` (Shift + ;) -> starts `:keyword` emoji search when emoji suggestions are enabled.
+        if vk == VK_OEM_1.0 && shift && !has_buf && FLAGS.is_emoji_suggestions() {
+            FLAGS.set_has_buffer(true);
+            FLAGS.set_has_predictions(false);
+            FLAGS.set_pred_navigated(false);
+            FLAGS.set_last_was_digit(false);
+            post_event(tx, AppEvent::Char(':'));
             return LRESULT(1);
         }
 

@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 INSTALL_DIR="/usr/local/share/bornoflow"
 LIBEXEC_PATH="/usr/local/libexec/ibus-engine-bornoflow"
+SETUP_PATH="/usr/local/libexec/bornoflow-settings"
 XML_PATH="/usr/share/ibus/component/bornoflow.xml"
 VERSION="0.1.0"
 
@@ -72,8 +73,9 @@ sudo install -m 0644 "${BASE_DB}" "${INSTALL_DIR}/borno_base.db"
 sudo install -m 0644 "${SCRIPT_DIR}/daemon_client.py" "${INSTALL_DIR}/daemon_client.py"
 sudo install -m 0644 "${SCRIPT_DIR}/input_controller.py" "${INSTALL_DIR}/input_controller.py"
 sudo install -m 0755 "${SCRIPT_DIR}/ibus_engine.py" "${INSTALL_DIR}/ibus_engine.py"
+sudo install -m 0755 "${SCRIPT_DIR}/bornoflow_settings.py" "${INSTALL_DIR}/bornoflow_settings.py"
 
-# Create launcher wrapper under /usr/local/libexec.
+# Create launcher wrappers under /usr/local/libexec.
 TMP_LAUNCHER="$(mktemp)"
 cat > "${TMP_LAUNCHER}" <<EOF
 #!/usr/bin/env bash
@@ -82,9 +84,17 @@ EOF
 sudo install -m 0755 "${TMP_LAUNCHER}" "${LIBEXEC_PATH}"
 rm -f "${TMP_LAUNCHER}"
 
+TMP_SETUP="$(mktemp)"
+cat > "${TMP_SETUP}" <<EOF
+#!/usr/bin/env bash
+exec python3 "${INSTALL_DIR}/bornoflow_settings.py" "\$@"
+EOF
+sudo install -m 0755 "${TMP_SETUP}" "${SETUP_PATH}"
+rm -f "${TMP_SETUP}"
+
 # Generate IBus component manifest.
 TMP_XML="$(mktemp)"
-sed -e "s|@EXEC_PATH@|${LIBEXEC_PATH}|g" -e "s|@VERSION@|${VERSION}|g" \
+sed -e "s|@EXEC_PATH@|${LIBEXEC_PATH}|g" -e "s|@SETUP_PATH@|${SETUP_PATH}|g" -e "s|@VERSION@|${VERSION}|g" \
     "${SCRIPT_DIR}/bornoflow.xml.in" > "${TMP_XML}"
 sudo install -m 0644 "${TMP_XML}" "${XML_PATH}"
 rm -f "${TMP_XML}"

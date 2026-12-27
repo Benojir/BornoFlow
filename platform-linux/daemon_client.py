@@ -283,6 +283,46 @@ class DaemonClient:
         )
         return bool(resp and resp.get("ok"))
 
+    def get_config(self) -> dict[str, Any] | None:
+        resp = self.request({"cmd": "get_config"})
+        if resp and resp.get("ok") and isinstance(resp.get("config"), dict):
+            return resp["config"]
+        return None
+
+    def save_config(self, config: dict[str, Any]) -> dict[str, Any] | None:
+        resp = self.request({"cmd": "save_config", "config": config})
+        if resp and resp.get("ok") and isinstance(resp.get("config"), dict):
+            return resp["config"]
+        return None
+
+    def list_snippets(self) -> list[dict[str, Any]]:
+        resp = self.request({"cmd": "list_snippets"})
+        if resp and resp.get("ok") and isinstance(resp.get("snippets"), list):
+            return resp["snippets"]
+        return []
+
+    def upsert_snippet(self, trigger: str, expansion: str) -> bool:
+        resp = self.request(
+            {"cmd": "upsert_snippet", "trigger": trigger, "expansion": expansion}
+        )
+        return bool(resp and resp.get("ok"))
+
+    def delete_snippet(self, trigger: str) -> bool:
+        resp = self.request({"cmd": "delete_snippet", "trigger": trigger})
+        return bool(resp and resp.get("ok") and resp.get("removed"))
+
+    def list_learned_words(self, limit: int = 100) -> list[dict[str, Any]]:
+        resp = self.request({"cmd": "list_learned_words", "limit": limit})
+        if resp and resp.get("ok") and isinstance(resp.get("words"), list):
+            return resp["words"]
+        return []
+
+    def delete_learned_word(self, roman: str, bangla: str) -> bool:
+        resp = self.request(
+            {"cmd": "delete_learned_word", "roman": roman, "bangla": bangla}
+        )
+        return bool(resp and resp.get("ok") and resp.get("removed"))
+
     def close(self) -> None:
         with self._lock:
             self._stop_locked()

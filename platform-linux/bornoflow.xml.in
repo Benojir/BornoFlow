@@ -19,6 +19,7 @@
             <description>Offline Bengali phonetic keyboard with English loanwords, dynamic suffixes, and next-word predictions</description>
             <rank>90</rank>
             <symbol>অ</symbol>
+            <setup>@SETUP_PATH@</setup>
         </engine>
     </engines>
 </component>

@@ -1,17 +1,21 @@
-use core_engine::{Candidate, phonetic};
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use core_engine::{Candidate, ToggleHotkey, phonetic};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, Ordering};
 use std::sync::mpsc::SyncSender;
 
 /// Custom window message posted by the hook thread to wake the UI/engine thread.
 pub const WM_APP_EVENT: u32 = 0x8000 + 42; // WM_APP + 42
 /// Custom window message for the System Tray icon callback.
 pub const WM_TRAY_ICON: u32 = 0x8000 + 43; // WM_APP + 43
+/// Custom window message posted by Settings window after saving `config.json`.
+pub const WM_CONFIG_CHANGED: u32 = 0x8000 + 44; // WM_APP + 44
 
 /// Lock-free state mirrored from the UI thread so `WH_KEYBOARD_LL` can decide
 /// swallow vs pass-through in microseconds without ever locking or blocking.
 pub struct SharedFlags {
     pub bangla_mode: AtomicBool,
     pub bangla_numerals: AtomicBool,
+    pub emoji_suggestions: AtomicBool,
+    pub toggle_hotkey: AtomicU8,
     pub has_buffer: AtomicBool,
     pub has_predictions: AtomicBool,
     pub pred_navigated: AtomicBool,
@@ -26,6 +30,8 @@ impl SharedFlags {
         Self {
             bangla_mode: AtomicBool::new(true),
             bangla_numerals: AtomicBool::new(true),
+            emoji_suggestions: AtomicBool::new(true),
+            toggle_hotkey: AtomicU8::new(0), // ToggleHotkey::Both
             has_buffer: AtomicBool::new(false),
             has_predictions: AtomicBool::new(false),
             pred_navigated: AtomicBool::new(false),
@@ -34,6 +40,22 @@ impl SharedFlags {
             ui_hwnd: AtomicIsize::new(0),
             hook_thread_id: AtomicU32::new(0),
         }
+    }
+
+    pub fn is_emoji_suggestions(&self) -> bool {
+        self.emoji_suggestions.load(Ordering::Relaxed)
+    }
+
+    pub fn set_emoji_suggestions(&self, on: bool) {
+        self.emoji_suggestions.store(on, Ordering::Relaxed);
+    }
+
+    pub fn toggle_hotkey(&self) -> ToggleHotkey {
+        ToggleHotkey::from_u8(self.toggle_hotkey.load(Ordering::Relaxed))
+    }
+
+    pub fn set_toggle_hotkey(&self, mode: ToggleHotkey) {
+        self.toggle_hotkey.store(mode.as_u8(), Ordering::Relaxed);
     }
 
     pub fn is_bangla(&self) -> bool {
@@ -232,6 +254,8 @@ pub struct TypingState {
     pub prev_word: Option<String>,
     pub bangla_mode: bool,
     pub bangla_numerals: bool,
+    pub emoji_suggestions: bool,
+    pub toggle_hotkey: ToggleHotkey,
     pub pred_navigated: bool,
     pub last_was_digit: bool,
     pub anchor_x: i32,
@@ -250,6 +274,8 @@ impl TypingState {
             prev_word: None,
             bangla_mode: true,
             bangla_numerals: true,
+            emoji_suggestions: true,
+            toggle_hotkey: ToggleHotkey::Both,
             pred_navigated: false,
             last_was_digit: false,
             anchor_x: 0,
@@ -263,6 +289,8 @@ impl TypingState {
     pub fn sync_flags(&self) {
         FLAGS.set_bangla(self.bangla_mode);
         FLAGS.set_bangla_numerals(self.bangla_numerals);
+        FLAGS.set_emoji_suggestions(self.emoji_suggestions);
+        FLAGS.set_toggle_hotkey(self.toggle_hotkey);
         FLAGS.set_has_buffer(!self.buffer.is_empty());
         FLAGS.set_has_predictions(self.mode == PopupMode::NextPredictions && !self.candidates.is_empty());
         FLAGS.set_pred_navigated(self.pred_navigated);

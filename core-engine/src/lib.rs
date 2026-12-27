@@ -1,4 +1,6 @@
+pub mod config;
 pub mod db;
+pub mod emoji;
 pub mod engine;
 pub mod morphology;
 pub mod phonetic;
@@ -8,6 +10,7 @@ pub mod ranking;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+pub use config::{ThemeMode, ToggleHotkey, UserConfig};
 pub use engine::BornoEngine;
 
 /// Origin tag for a candidate suggestion shown to the user.
@@ -15,10 +18,12 @@ pub use engine::BornoEngine;
 #[serde(rename_all = "lowercase")]
 pub enum CandidateSource {
     User,
+    Snippet,
     Dict,
     Morphology,
     Fuzzy,
     Phonetic,
+    Emoji,
     Neural,
     Bigram,
 }
@@ -27,14 +32,33 @@ impl CandidateSource {
     pub fn as_str(&self) -> &'static str {
         match self {
             CandidateSource::User => "user",
+            CandidateSource::Snippet => "snippet",
             CandidateSource::Dict => "dict",
             CandidateSource::Morphology => "morph",
             CandidateSource::Fuzzy => "fuzzy",
             CandidateSource::Phonetic => "phonetic",
+            CandidateSource::Emoji => "emoji",
             CandidateSource::Neural => "neural",
             CandidateSource::Bigram => "bigram",
         }
     }
+}
+
+/// Custom user text-expansion snippet stored in `borno_user.db`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnippetEntry {
+    pub trigger: String,
+    pub expansion: String,
+    pub created_at: i64,
+}
+
+/// Learned personal word entry stored in `borno_user.db`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LearnedWordEntry {
+    pub roman: String,
+    pub bangla: String,
+    pub count: i64,
+    pub last_used: i64,
 }
 
 /// A single ranked candidate suggestion or next-word prediction.
@@ -80,19 +104,22 @@ pub trait TransliterationBackend: Send + Sync {
 pub struct EngineConfig {
     pub base_db_path: PathBuf,
     pub user_db_path: PathBuf,
+    pub config_path: PathBuf,
     pub lru_capacity: usize,
 }
 
 impl EngineConfig {
     pub fn new(base_db_path: PathBuf, user_db_path: PathBuf) -> Self {
+        let config_path = user_db_path.with_file_name("config.json");
         Self {
             base_db_path,
             user_db_path,
+            config_path,
             lru_capacity: 4096,
         }
     }
 
-    /// Discover `borno_base.db` and the OS user data path for `borno_user.db`.
+    /// Discover `borno_base.db` and the OS user data path for `borno_user.db` & `config.json`.
     ///
     /// Supports `BORNOFLOW_BASE_DB` and `BORNOFLOW_USER_DB` environment overrides.
     pub fn discover() -> Result<Self, EngineError> {
@@ -109,9 +136,14 @@ impl EngineConfig {
         let user_db_path = if let Ok(p) = std::env::var("BORNOFLOW_USER_DB") {
             PathBuf::from(p)
         } else {
+            let app_folder = if cfg!(windows) {
+                "BornoFlow"
+            } else {
+                "bornoflow"
+            };
             dirs::data_local_dir()
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("BornoFlow")
+                .join(app_folder)
                 .join("borno_user.db")
         };
 

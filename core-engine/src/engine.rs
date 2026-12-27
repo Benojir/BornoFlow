@@ -1,7 +1,9 @@
+use crate::config;
 use crate::db::{BaseDb, UserDb};
 use crate::{
-    Candidate, CandidateSource, EngineConfig, EngineError, EngineStats, SuggestResponse,
-    TransliterationBackend, morphology, normalize_bangla, phonetic, ranking,
+    Candidate, CandidateSource, EngineConfig, EngineError, EngineStats, LearnedWordEntry,
+    SnippetEntry, SuggestResponse, TransliterationBackend, UserConfig, emoji, morphology,
+    normalize_bangla, phonetic, ranking,
 };
 use lru::LruCache;
 use std::collections::HashMap;
@@ -18,16 +20,18 @@ struct CacheKey {
 }
 
 struct EngineInner {
-    config: EngineConfig,
+    engine_config: EngineConfig,
+    user_config: UserConfig,
     base_db: BaseDb,
     user_db: UserDb,
     cache: LruCache<CacheKey, Vec<Candidate>>,
     backend: Option<Arc<dyn TransliterationBackend>>,
 }
 
-/// Thread-safe, OS-independent BornoFlow transliteration & prediction engine.
+/// Thread-safe, cheaply cloneable, OS-independent BornoFlow transliteration & prediction engine.
+#[derive(Clone)]
 pub struct BornoEngine {
-    inner: Mutex<EngineInner>,
+    inner: Arc<Mutex<EngineInner>>,
 }
 
 impl BornoEngine {
@@ -37,18 +41,20 @@ impl BornoEngine {
     }
 
     /// Open the engine with explicit configuration paths and LRU capacity.
-    pub fn open(config: EngineConfig) -> Result<Self, EngineError> {
-        let base_db = BaseDb::open(&config.base_db_path)?;
-        let user_db = UserDb::open(&config.user_db_path)?;
-        let cap = NonZeroUsize::new(config.lru_capacity.max(64)).unwrap();
+    pub fn open(engine_config: EngineConfig) -> Result<Self, EngineError> {
+        let base_db = BaseDb::open(&engine_config.base_db_path)?;
+        let user_db = UserDb::open(&engine_config.user_db_path)?;
+        let user_config = config::load_config(&engine_config.config_path);
+        let cap = NonZeroUsize::new(engine_config.lru_capacity.max(64)).unwrap();
         Ok(Self {
-            inner: Mutex::new(EngineInner {
-                config,
+            inner: Arc::new(Mutex::new(EngineInner {
+                engine_config,
+                user_config,
                 base_db,
                 user_db,
                 cache: LruCache::new(cap),
                 backend: None,
-            }),
+            })),
         })
     }
 
@@ -67,13 +73,72 @@ impl BornoEngine {
         let (base_lexicon_rows, base_bigram_rows) = guard.base_db.row_counts()?;
         let (user_lexicon_rows, user_bigram_rows) = guard.user_db.row_counts()?;
         Ok(EngineStats {
-            base_db_path: guard.config.base_db_path.clone(),
-            user_db_path: guard.config.user_db_path.clone(),
+            base_db_path: guard.engine_config.base_db_path.clone(),
+            user_db_path: guard.engine_config.user_db_path.clone(),
             base_lexicon_rows,
             base_bigram_rows,
             user_lexicon_rows,
             user_bigram_rows,
         })
+    }
+
+    // --- Persistent Settings ---
+
+    pub fn get_config(&self) -> Result<UserConfig, EngineError> {
+        let guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        Ok(guard.user_config.clone())
+    }
+
+    pub fn save_config(&self, cfg: UserConfig) -> Result<UserConfig, EngineError> {
+        let mut guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        let saved = config::save_config(&guard.engine_config.config_path, &cfg)?;
+        guard.user_config = saved.clone();
+        guard.cache.clear();
+        Ok(saved)
+    }
+
+    pub fn config_path(&self) -> Result<std::path::PathBuf, EngineError> {
+        let guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        Ok(guard.engine_config.config_path.clone())
+    }
+
+    // --- Custom Text Expansion Snippets ---
+
+    pub fn list_snippets(&self) -> Result<Vec<SnippetEntry>, EngineError> {
+        let guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        guard.user_db.list_snippets()
+    }
+
+    pub fn upsert_snippet(&self, trigger: &str, expansion: &str) -> Result<(), EngineError> {
+        let mut guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        guard.user_db.upsert_snippet(trigger, expansion)?;
+        guard.cache.clear();
+        Ok(())
+    }
+
+    pub fn delete_snippet(&self, trigger: &str) -> Result<bool, EngineError> {
+        let mut guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        let removed = guard.user_db.delete_snippet(trigger)?;
+        if removed {
+            guard.cache.clear();
+        }
+        Ok(removed)
+    }
+
+    // --- Learned Words Management ---
+
+    pub fn list_learned_words(&self, limit: usize) -> Result<Vec<LearnedWordEntry>, EngineError> {
+        let guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        guard.user_db.list_learned_words(limit)
+    }
+
+    pub fn delete_learned_word(&self, roman: &str, bangla: &str) -> Result<bool, EngineError> {
+        let mut guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        let removed = guard.user_db.delete_learned_word(roman, bangla)?;
+        if removed {
+            guard.cache.clear();
+        }
+        Ok(removed)
     }
 
     /// Compute ranked Top-`limit` Bangla candidates for a Roman input token.
@@ -112,6 +177,7 @@ impl BornoEngine {
         {
             let mut out = cached.clone();
             out.truncate(limit);
+            attach_trailing_emoji(trimmed, &mut out, limit, guard.user_config.emoji_suggestions);
             return Ok(SuggestResponse {
                 input: trimmed.to_string(),
                 prev_word: prev_norm,
@@ -130,6 +196,7 @@ impl BornoEngine {
 
         let mut out = candidates;
         out.truncate(limit);
+        attach_trailing_emoji(trimmed, &mut out, limit, guard.user_config.emoji_suggestions);
 
         Ok(SuggestResponse {
             input: trimmed.to_string(),
@@ -151,6 +218,9 @@ impl BornoEngine {
             return Ok(Vec::new());
         }
         let guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        if !guard.user_config.next_word_prediction {
+            return Ok(Vec::new());
+        }
         let fetch_limit = (limit * 3).max(15);
 
         let user_rows = guard.user_db.bigram_lookup(&prev, fetch_limit)?;
@@ -188,6 +258,7 @@ impl BornoEngine {
     }
 
     /// Persist a user-selected `(roman -> bangla)` choice and optional bigram `(prev -> bangla)`.
+    /// Respects `UserConfig::auto_learn`.
     pub fn commit(
         &self,
         roman: &str,
@@ -195,6 +266,9 @@ impl BornoEngine {
         prev_word: Option<&str>,
     ) -> Result<(), EngineError> {
         let mut guard = self.inner.lock().map_err(|_| EngineError::LockPoisoned)?;
+        if !guard.user_config.auto_learn {
+            return Ok(());
+        }
         guard.user_db.record_commit(roman, bangla, prev_word)?;
         // Invalidate cache so subsequent keystrokes immediately reflect personal learning.
         guard.cache.clear();
@@ -208,11 +282,60 @@ fn compute_suggestions(
     prev_word: Option<&str>,
     limit: usize,
 ) -> Result<Vec<Candidate>, EngineError> {
+    // Explicit `:keyword` emoji search mode (e.g., `:hasi`, `:smile`, `:love`).
+    if let Some(emoji_query) = raw_input.strip_prefix(':') {
+        if state.user_config.emoji_suggestions && !emoji_query.is_empty() {
+            let matches = emoji::search_emoji_prefix(emoji_query, limit);
+            if !matches.is_empty() {
+                let q_lower = emoji_query.to_ascii_lowercase();
+                return Ok(matches
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, glyph)| Candidate {
+                        text: glyph.to_string(),
+                        source: CandidateSource::Emoji,
+                        roman: raw_input.to_string(),
+                        category: Some(format!("emoji:{q_lower}")),
+                        score: ranking::score_emoji_colon(i == 0) - i as i64,
+                    })
+                    .collect());
+            }
+        }
+        // Keep raw `:query` fallback or bisarga `ঃ` for lone `:`.
+        if emoji_query.is_empty() {
+            return Ok(vec![Candidate {
+                text: "ঃ".into(),
+                source: CandidateSource::Phonetic,
+                roman: ":".into(),
+                category: Some("avro".into()),
+                score: ranking::score_phonetic(),
+            }]);
+        }
+        return Ok(vec![Candidate {
+            text: raw_input.to_string(),
+            source: CandidateSource::Phonetic,
+            roman: raw_input.to_string(),
+            category: Some("raw".into()),
+            score: ranking::score_phonetic(),
+        }]);
+    }
+
     let lower = raw_input.to_ascii_lowercase();
     let is_ascii_word = lower.bytes().all(|b| b.is_ascii_alphabetic());
     let mut pool: Vec<Candidate> = Vec::with_capacity(limit * 4);
 
     if is_ascii_word {
+        // Custom user text-expansion snippets always rank #1 on exact trigger match.
+        if let Some(snip) = state.user_db.get_snippet(&lower)? {
+            pool.push(Candidate {
+                text: snip.expansion,
+                source: CandidateSource::Snippet,
+                roman: snip.trigger,
+                category: Some("snippet".into()),
+                score: ranking::score_snippet(),
+            });
+        }
+
         // Layer 3 (personal): User exact & prefix matches.
         for row in state.user_db.exact_lookup(&lower, limit)? {
             pool.push(Candidate {
@@ -397,4 +520,46 @@ fn compute_suggestions(
     }
 
     Ok(ranking::finalize_candidates(pool, phonetic_cand, limit))
+}
+
+/// Non-intrusive emoji suggestion during normal word typing:
+/// applied after truncation to the requested `limit` so it always lands in the
+/// visible last slot (e.g., #5) and NEVER steals #1 from a real Bengali word.
+fn attach_trailing_emoji(
+    raw_input: &str,
+    out: &mut Vec<Candidate>,
+    limit: usize,
+    enabled: bool,
+) {
+    if !enabled || raw_input.starts_with(':') || out.is_empty() || limit < 2 {
+        return;
+    }
+    let lower = raw_input.to_ascii_lowercase();
+    if !lower.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return;
+    }
+    let Some(glyph) = emoji::match_emoji_exact(&lower) else {
+        return;
+    };
+    if out.iter().any(|c| c.text == glyph) {
+        return;
+    }
+    let emoji_cand = Candidate {
+        text: glyph.to_string(),
+        source: CandidateSource::Emoji,
+        roman: lower,
+        category: Some("emoji".into()),
+        score: ranking::score_emoji_hint(),
+    };
+    if out.len() < limit {
+        out.push(emoji_cand);
+    } else {
+        let last_idx = limit - 1;
+        if !matches!(
+            out[last_idx].source,
+            CandidateSource::User | CandidateSource::Snippet
+        ) {
+            out[last_idx] = emoji_cand;
+        }
+    }
 }

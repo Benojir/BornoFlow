@@ -271,3 +271,74 @@ fn average_suggest_latency_under_10ms() {
         "average LRU suggest() latency {warm_avg_ms:.3} ms exceeded 1 ms"
     );
 }
+
+#[test]
+fn config_snippets_emoji_and_learned_word_management() {
+    use core_engine::{ThemeMode, ToggleHotkey, UserConfig};
+
+    let (engine, _tmp) = open_test_engine();
+
+    // 1. Config save/load round-trip + auto_learn & next_word_prediction guards.
+    let cfg = UserConfig {
+        bangla_numerals: false,
+        next_word_prediction: false,
+        auto_learn: false,
+        emoji_suggestions: true,
+        theme: ThemeMode::Light,
+        popup_font_size: 18,
+        toggle_hotkey: ToggleHotkey::CtrlSpace,
+        start_with_windows: false,
+    };
+    let saved = engine.save_config(cfg.clone()).expect("save_config ok");
+    assert_eq!(saved, cfg);
+    assert_eq!(engine.get_config().expect("get_config ok"), cfg);
+    assert!(
+        engine.predict_next("আমি", 5).expect("predict ok").is_empty(),
+        "next_word_prediction=false should suppress predictions"
+    );
+    engine.commit("notlearned", "শিখবোনা", None).expect("commit ok");
+    assert!(
+        engine.list_learned_words(20).expect("list ok").is_empty(),
+        "auto_learn=false should skip persisting commits"
+    );
+
+    // Re-enable defaults for remaining assertions.
+    engine.save_config(UserConfig::default()).expect("reset cfg ok");
+
+    // 2. Custom snippet expansion ranks #1 as CandidateSource::Snippet.
+    engine
+        .upsert_snippet("myaddr", "তেঘরী, রঘুনাথগঞ্জ, মুর্শিদাবাদ")
+        .expect("upsert snippet ok");
+    let snip_resp = engine.suggest("myaddr", None, 5).expect("suggest ok");
+    assert_eq!(snip_resp.candidates[0].text, "তেঘরী, রঘুনাথগঞ্জ, মুর্শিদাবাদ");
+    assert_eq!(snip_resp.candidates[0].source, CandidateSource::Snippet);
+    assert_eq!(engine.list_snippets().expect("list snippets").len(), 1);
+    assert!(engine.delete_snippet("myaddr").expect("delete snippet"));
+    assert!(engine.list_snippets().expect("list snippets").is_empty());
+
+    // 3. Emoji rules: `:hasi` returns 😊 at #1, normal `hasi` keeps Bengali `হাসি` at #1.
+    let colon = engine.suggest(":hasi", None, 5).expect("suggest :hasi ok");
+    assert_eq!(colon.candidates[0].text, "😊");
+    assert_eq!(colon.candidates[0].source, CandidateSource::Emoji);
+
+    let normal = engine.suggest("hasi", None, 5).expect("suggest hasi ok");
+    assert_eq!(normal.candidates[0].text, "হাসি");
+    assert_ne!(normal.candidates[0].source, CandidateSource::Emoji);
+    assert!(
+        normal.candidates.iter().any(|c| c.text == "😊"),
+        "expected non-intrusive trailing 😊 hint in {:?}",
+        normal.candidates
+    );
+
+    // 4. Deleting a learned word removes it cleanly from borno_user.db.
+    engine.commit("typox", "ভুলশব্দ", None).expect("commit ok");
+    let learned = engine.list_learned_words(20).expect("list learned");
+    assert!(learned.iter().any(|w| w.roman == "typox" && w.bangla == "ভুলশব্দ"));
+    assert!(
+        engine
+            .delete_learned_word("typox", "ভুলশব্দ")
+            .expect("delete learned ok")
+    );
+    let learned_after = engine.list_learned_words(20).expect("list learned");
+    assert!(!learned_after.iter().any(|w| w.roman == "typox"));
+}

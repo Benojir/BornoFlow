@@ -13,6 +13,20 @@ pub fn category_bonus(category: Option<&str>) -> i64 {
     }
 }
 
+pub fn score_snippet() -> i64 {
+    // Always #1 when exact trigger matches.
+    2_000_000_000
+}
+
+pub fn score_emoji_colon(exact: bool) -> i64 {
+    if exact { 1_500_000_000 } else { 1_400_000_000 }
+}
+
+pub fn score_emoji_hint() -> i64 {
+    // Non-intrusive trailing slot hint during normal word typing.
+    500_000
+}
+
 pub fn score_user_exact(count: i64, last_used: i64) -> i64 {
     // Strongest tier so user commits always beat default dictionary rankings.
     let count_boost = count.clamp(1, 5_000) * 100_000;
@@ -124,7 +138,9 @@ pub fn finalize_candidates(
         // Ensure user is never blocked on rare/custom names: keep phonetic in Top-limit.
         if !phonetic_in_top
             && let Some(ph) = phonetic_candidate
-            && list.last().is_some_and(|c| c.source != CandidateSource::User)
+            && list
+                .last()
+                .is_some_and(|c| !matches!(c.source, CandidateSource::User | CandidateSource::Snippet))
         {
             list[limit - 1] = ph;
         }

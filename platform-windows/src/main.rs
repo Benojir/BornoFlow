@@ -3,6 +3,7 @@
 mod caret;
 mod hooks;
 mod inject;
+mod settings;
 mod state;
 mod theme;
 mod ui;

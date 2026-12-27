@@ -4,12 +4,13 @@
 use crate::caret::{CaretAnchor, CaretResolver, monitor_work_area, place_popup};
 use crate::hooks;
 use crate::inject::send_unicode_text;
+use crate::settings;
 use crate::state::{
-    AppEvent, FLAGS, PopupMode, TypingState, WM_APP_EVENT, WM_TRAY_ICON, format_digit, post_event,
-    resolve_period_output,
+    AppEvent, FLAGS, PopupMode, TypingState, WM_APP_EVENT, WM_CONFIG_CHANGED, WM_TRAY_ICON,
+    format_digit, post_event, resolve_period_output,
 };
 use crate::theme::{Palette, create_tray_icon};
-use core_engine::{BornoEngine, CandidateSource};
+use core_engine::{BornoEngine, CandidateSource, ThemeMode};
 use std::cell::RefCell;
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
@@ -51,6 +52,7 @@ const IDM_TOGGLE: usize = 1001;
 const IDM_RELOAD: usize = 1002;
 const IDM_EXIT: usize = 1003;
 const IDM_BANGLA_NUMERALS: usize = 1004;
+const IDM_SETTINGS: usize = 1005;
 const TIMER_BADGE_HIDE: usize = 2001;
 const BADGE_DURATION_MS: u32 = 800;
 
@@ -100,6 +102,8 @@ struct AppContext {
     state: TypingState,
     caret: CaretResolver,
     palette: Palette,
+    theme_mode: ThemeMode,
+    popup_font_size: u16,
     msg_hwnd: HWND,
     popup_hwnd: HWND,
     badge_hwnd: HWND,
@@ -214,6 +218,7 @@ impl AppContext {
                     MF_UNCHECKED
                 };
             let _ = AppendMenuW(menu, num_flags, IDM_BANGLA_NUMERALS, w!("Bangla Numerals (০-৯)"));
+            let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, w!("Settings..."));
             let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, w!("Reload Engine"));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, w!("Exit BornoFlow"));
@@ -286,19 +291,39 @@ impl AppContext {
         self.state.anchor_valid = true;
     }
 
+    fn apply_config(&mut self) {
+        if let Ok(cfg) = self.engine.get_config() {
+            self.state.bangla_numerals = cfg.bangla_numerals;
+            self.state.emoji_suggestions = cfg.emoji_suggestions;
+            self.state.toggle_hotkey = cfg.toggle_hotkey;
+            self.theme_mode = cfg.theme;
+            self.popup_font_size = cfg.popup_font_size;
+            self.palette = Palette::for_mode(cfg.theme);
+            if !cfg.next_word_prediction && self.state.mode == PopupMode::NextPredictions {
+                self.state.clear_popup(false);
+                self.hide_popup();
+            }
+            self.state.sync_flags();
+            if self.state.mode != PopupMode::Hidden {
+                self.show_or_update_popup();
+            }
+        }
+    }
+
     fn measure_popup_size(&self) -> (i32, i32) {
         let scale = Self::dpi_scale(self.popup_hwnd);
+        let bn_px = (self.popup_font_size as f32 + 3.0) * scale;
         let header_h = (30.0 * scale).round() as i32;
-        let row_h = (34.0 * scale).round() as i32;
+        let row_h = ((self.popup_font_size as f32 + 18.0) * scale).round() as i32;
         let pad_v = (6.0 * scale).round() as i32;
         let min_w = (220.0 * scale).round() as i32;
-        let max_w = (440.0 * scale).round() as i32;
+        let max_w = (480.0 * scale).round() as i32;
 
         let mut max_text_w = 0i32;
         unsafe {
             let hdc = windows::Win32::Graphics::Gdi::GetDC(Some(self.popup_hwnd));
             let bn_font = CreateFontW(
-                -(19.0 * scale).round() as i32,
+                -bn_px.round() as i32,
                 0,
                 0,
                 0,
@@ -733,7 +758,7 @@ impl AppContext {
                 w!("Segoe UI"),
             );
             let bn_font = CreateFontW(
-                -(19.0 * scale).round() as i32,
+                -((self.popup_font_size as f32 + 3.0) * scale).round() as i32,
                 0,
                 0,
                 0,
@@ -747,6 +772,22 @@ impl AppContext {
                 CLEARTYPE_QUALITY,
                 0,
                 w!("Nirmala UI"),
+            );
+            let emoji_font = CreateFontW(
+                -((self.popup_font_size as f32 + 2.0) * scale).round() as i32,
+                0,
+                0,
+                0,
+                FW_NORMAL.0 as i32,
+                0,
+                0,
+                0,
+                FONT_CHARSET(0),
+                FONT_OUTPUT_PRECISION(0),
+                FONT_CLIP_PRECISION(0),
+                CLEARTYPE_QUALITY,
+                0,
+                w!("Segoe UI Emoji"),
             );
 
             SetBkMode(mem_dc, TRANSPARENT);
@@ -819,7 +860,7 @@ impl AppContext {
 
             // Candidate rows.
             let pad_v = (6.0 * scale).round() as i32;
-            let row_h = (34.0 * scale).round() as i32;
+            let row_h = ((self.popup_font_size as f32 + 18.0) * scale).round() as i32;
             let margin_x = (6.0 * scale).round() as i32;
             self.row_rects.clear();
 
@@ -862,8 +903,12 @@ impl AppContext {
                 };
                 DrawTextW(mem_dc, &mut num_u16, &mut num_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-                // Bengali candidate text (`Nirmala UI`).
-                SelectObject(mem_dc, bn_font.into());
+                // Bengali / Snippet / Emoji candidate text.
+                if cand.source == CandidateSource::Emoji {
+                    SelectObject(mem_dc, emoji_font.into());
+                } else {
+                    SelectObject(mem_dc, bn_font.into());
+                }
                 SetTextColor(mem_dc, COLORREF(if is_sel { p.accent_text } else { p.text }));
                 let mut txt_u16: Vec<u16> = cand.text.encode_utf16().collect();
                 let mut txt_rc = RECT {
@@ -877,9 +922,11 @@ impl AppContext {
                 // Subtle right-aligned source tag.
                 let src_tag = match cand.source {
                     CandidateSource::User => "user",
+                    CandidateSource::Snippet => "snip",
                     CandidateSource::Morphology => "morph",
                     CandidateSource::Fuzzy => "fix",
                     CandidateSource::Phonetic => "avro",
+                    CandidateSource::Emoji => "emoji",
                     CandidateSource::Neural => "ai",
                     CandidateSource::Bigram => "",
                     CandidateSource::Dict => "",
@@ -914,6 +961,7 @@ impl AppContext {
             let _ = DeleteObject(ui_font.into());
             let _ = DeleteObject(small_font.into());
             let _ = DeleteObject(bn_font.into());
+            let _ = DeleteObject(emoji_font.into());
 
             let _ = BitBlt(hdc, 0, 0, w, h, Some(mem_dc), 0, 0, SRCCOPY);
             SelectObject(mem_dc, old_bmp);
@@ -1043,8 +1091,22 @@ extern "system" fn msg_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LP
                             if let Some(app) = cell.borrow_mut().as_mut() {
                                 app.state.bangla_numerals = !app.state.bangla_numerals;
                                 app.state.sync_flags();
+                                if let Ok(mut cfg) = app.engine.get_config() {
+                                    cfg.bangla_numerals = app.state.bangla_numerals;
+                                    let _ = app.engine.save_config(cfg);
+                                }
                             }
                         });
+                    }
+                    IDM_SETTINGS => {
+                        let pair = APP.with(|cell| {
+                            cell.borrow()
+                                .as_ref()
+                                .map(|app| (app.msg_hwnd, app.engine.clone()))
+                        });
+                        if let Some((notify_hwnd, eng)) = pair {
+                            settings::open_settings_window(notify_hwnd, eng);
+                        }
                     }
                     IDM_RELOAD => {
                         APP.with(|cell| {
@@ -1070,10 +1132,18 @@ extern "system" fn msg_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LP
                 }
                 LRESULT(0)
             }
+            WM_CONFIG_CHANGED => {
+                APP.with(|cell| {
+                    if let Some(app) = cell.borrow_mut().as_mut() {
+                        app.apply_config();
+                    }
+                });
+                LRESULT(0)
+            }
             WM_SETTINGCHANGE => {
                 APP.with(|cell| {
                     if let Some(app) = cell.borrow_mut().as_mut() {
-                        app.palette = Palette::for_system();
+                        app.palette = Palette::for_mode(app.theme_mode);
                         if app.state.mode != PopupMode::Hidden {
                             let _ = InvalidateRect(Some(app.popup_hwnd), None, false);
                         }
@@ -1244,13 +1314,20 @@ pub fn run(engine: BornoEngine) -> windows::core::Result<()> {
     let icon_bn = create_tray_icon(true);
     let icon_en = create_tray_icon(false);
     let caret = CaretResolver::new();
-    let palette = Palette::for_system();
+    let cfg = engine.get_config().unwrap_or_default();
+    let palette = Palette::for_mode(cfg.theme);
+    let mut state = TypingState::new();
+    state.bangla_numerals = cfg.bangla_numerals;
+    state.emoji_suggestions = cfg.emoji_suggestions;
+    state.toggle_hotkey = cfg.toggle_hotkey;
 
     let ctx = AppContext {
         engine,
-        state: TypingState::new(),
+        state,
         caret,
         palette,
+        theme_mode: cfg.theme,
+        popup_font_size: cfg.popup_font_size,
         msg_hwnd,
         popup_hwnd,
         badge_hwnd,
