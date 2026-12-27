@@ -1,0 +1,93 @@
+# Rust
+target/
+**/target/
+**/*.rs.bk
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+pip-wheel-metadata/
+
+# Large model binaries & ML artifacts
+*.onnx
+*.onnx.data
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.gguf
+*.tflite
+*.pb
+assets/models/*
+!assets/models/.gitkeep
+
+# Compiled dictionaries & local databases
+*.fst
+*.bin
+*.dict
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+assets/dict/*
+!assets/dict/.gitkeep
+
+# Build artifacts & native binaries
+build/
+dist/
+out/
+bin/
+obj/
+*.exe
+*.dll
+*.lib
+*.pdb
+*.exp
+*.ilk
+*.so
+*.so.*
+*.dylib
+*.a
+*.o
+*.obj
+
+# Logs, caches & temporary files
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+.cache/
+
+# Raw/downloaded datasets
+data-pipeline/raw/
+data-pipeline/cache/
+data-pipeline/downloads/
+*.tsv.gz
+*.csv.gz
+*.zip
+*.tar.gz
+*.parquet
+
+# Editors & OS metadata
+.vscode/
+.idea/
+*.sublime-*
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local secrets / environment overrides
+.env
+.env.*
+!.env.example

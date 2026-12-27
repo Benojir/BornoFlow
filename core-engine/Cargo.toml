@@ -1,0 +1,7 @@
+[package]
+name = "core-engine"
+version = "0.1.0"
+edition = "2024"
+description = "BornoFlow OS-independent Bengali phonetic keyboard core engine"
+
+[dependencies]
