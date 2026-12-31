@@ -1340,7 +1340,7 @@ pub fn run(engine: BornoEngine) -> windows::core::Result<()> {
         icon_en,
         rx,
         row_rects: Vec::new(),
-        badge_bangla: true,
+        badge_bangla: false,
     };
     ctx.state.sync_flags();
     ctx.add_tray_icon();

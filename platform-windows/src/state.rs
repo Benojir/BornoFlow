@@ -28,7 +28,7 @@ pub struct SharedFlags {
 impl SharedFlags {
     pub const fn new() -> Self {
         Self {
-            bangla_mode: AtomicBool::new(true),
+            bangla_mode: AtomicBool::new(false),
             bangla_numerals: AtomicBool::new(true),
             emoji_suggestions: AtomicBool::new(true),
             toggle_hotkey: AtomicU8::new(0), // ToggleHotkey::Both
@@ -272,7 +272,7 @@ impl TypingState {
             candidates: Vec::new(),
             selected: 0,
             prev_word: None,
-            bangla_mode: true,
+            bangla_mode: false,
             bangla_numerals: true,
             emoji_suggestions: true,
             toggle_hotkey: ToggleHotkey::Both,
@@ -338,6 +338,12 @@ impl TypingState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn defaults_to_english_mode() {
+        assert!(!SharedFlags::new().is_bangla());
+        assert!(!TypingState::new().bangla_mode);
+    }
 
     #[test]
     fn empty_buffer_and_next_word_popup_emit_bengali_digits() {
