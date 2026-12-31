@@ -33,8 +33,8 @@ fn embed_windows_resources() {
     res.set("LegalCopyright", "Copyright (c) 2026 Benojir");
     res.set("ProductName", "BornoFlow");
     res.set("FileDescription", "BornoFlow - Smart Offline Bengali Keyboard");
-    res.set("FileVersion", "1.0.0");
-    res.set("ProductVersion", "1.0.0");
+    res.set("FileVersion", "1.0.1");
+    res.set("ProductVersion", "1.0.1");
     res.set("OriginalFilename", "bornoflow.exe");
     res.compile().expect("failed to compile Windows icon and version resources");
 }

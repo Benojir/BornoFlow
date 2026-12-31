@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # BornoFlow Linux .deb Package Builder
-# Produces: dist/bornoflow_1.0.0_amd64.deb
+# Produces: dist/bornoflow_1.0.1_amd64.deb
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-VERSION="1.0.0"
+VERSION="1.0.1"
 ARCH="amd64"
 PKG_NAME="bornoflow"
 DIST_DIR="${REPO_ROOT}/dist"

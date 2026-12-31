@@ -9,13 +9,13 @@ $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $DistDir = Join-Path $RepoRoot "dist"
 $StagingRoot = Join-Path $DistDir "staging"
 $PortableDir = Join-Path $StagingRoot "BornoFlow-Portable"
-$PortableZip = Join-Path $DistDir "BornoFlow-1.0.0-windows-portable.zip"
-$SetupExe = Join-Path $DistDir "BornoFlow-Setup-1.0.0.exe"
+$PortableZip = Join-Path $DistDir "BornoFlow-1.0.1-windows-portable.zip"
+$SetupExe = Join-Path $DistDir "BornoFlow-Setup-1.0.1.exe"
 $BaseDb = Join-Path $RepoRoot "assets\dict\borno_base.db"
 $LicenseFile = Join-Path $RepoRoot "LICENSE"
 $IssFile = Join-Path $ScriptDir "bornoflow.iss"
 
-Write-Host "=== BornoFlow Windows Release Build (v1.0.0) ==="
+Write-Host "=== BornoFlow Windows Release Build (v1.0.1) ==="
 
 if (-not (Test-Path $BaseDb)) {
     throw "Missing dictionary database at $BaseDb. Run data-pipeline/fetch_sources.py and build_db.py first."
@@ -44,7 +44,7 @@ Copy-Item -Force $BaseDb (Join-Path $PortableDir "assets\dict\borno_base.db")
 Copy-Item -Force $LicenseFile (Join-Path $PortableDir "LICENSE")
 
 $ReadmeTxt = @"
-BornoFlow v1.0.0 - Smart Offline Bengali Keyboard (Portable)
+BornoFlow v1.0.1 - Smart Offline Bengali Keyboard (Portable)
 Author: Benojir (https://github.com/Benojir/BornoFlow)
 License: MIT
 

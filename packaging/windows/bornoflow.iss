@@ -2,7 +2,7 @@
 ; Build via: packaging\windows\build_windows_release.ps1
 
 #define AppName "BornoFlow"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppPublisher "Benojir"
 #define AppURL "https://github.com/Benojir/BornoFlow"
 #define AppSupportURL "https://github.com/Benojir/BornoFlow/issues"
